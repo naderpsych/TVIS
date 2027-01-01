@@ -14,6 +14,8 @@
 html,body{margin:0;height:100%;background:#101b32;color:#fff;font-family:system-ui,-apple-system,Arial,sans-serif}
 button,a{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .home{min-height:100svh;display:flex;flex-direction:column;gap:20px;padding:max(24px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom))}
+#refresh{background:transparent;border:0;color:white;vertical-align:middle;width:44px;height:44px;padding:0;cursor:pointer;line-height:1}
+#refresh:active{opacity:.55}
 h1{text-align:center;font-size:clamp(30px,5vw,54px);margin:0}
 .grid{flex:1;display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
 .ch{border:3px solid #fff5;border-radius:28px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer;min-height:160px}
@@ -39,7 +41,7 @@ body.watching{overflow:hidden}
 </head>
 <body>
 <main class="home">
-  <h1>📺 <bdi dir="ltr">TVIS <small style="font:400 10px system-ui;color:#fff;vertical-align:middle">v1.1.0</small></bdi></h1>
+  <h1>📺 <bdi dir="ltr">TVIS <small style="font:400 10px system-ui;color:#fff;vertical-align:middle">v1.1.1</small><button id="refresh" aria-label="רענון האתר" title="רענון האתר"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button></bdi></h1>
   <section class="grid">
     <button class="ch c11" data-ch="11"><strong>11</strong><span>כאן</span></button>
     <button class="ch c12" data-ch="12"><strong>12</strong><span>קשת</span></button>
@@ -60,6 +62,11 @@ body.watching{overflow:hidden}
 </section>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
 <script>
+document.getElementById('refresh').addEventListener('click',()=>{
+  const url=new URL(location.href);
+  url.searchParams.set('refresh',Date.now());
+  location.replace(url.href);
+});
 'use strict';
 // Each channel lists several sources, tried in order until one plays (like the source site).
 // {keshet:path} sources need a fresh ticket from Mako before each play.
