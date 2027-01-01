@@ -11,7 +11,6 @@
 <link rel="apple-touch-icon" href="icon.png">
 <style>
 *{box-sizing:border-box}
-html.ipad-app,html.ipad-app *{touch-action:pan-x pan-y}
 html,body{margin:0;height:100%;background:#101b32;color:#fff;font-family:system-ui,-apple-system,Arial,sans-serif}
 button,a{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .home{min-height:100svh;display:flex;flex-direction:column;gap:20px;padding:max(24px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom))}
@@ -43,7 +42,7 @@ body.watching{overflow:hidden}
   <h1>📺 TVIS</h1>
   <section class="grid">
     <button class="ch c11" data-ch="11"><strong>11</strong><span>כאן</span></button>
-    <button class="ch c12" data-ch="12"><strong>12</strong><span>ערוץ 12</span></button>
+    <button class="ch c12" data-ch="12"><strong>12</strong><span>קשת</span></button>
     <button class="ch c13" data-ch="13"><strong>13</strong><span>רשת</span></button>
     <button class="ch c24" data-ch="24"><strong>24</strong><span>ערוץ 24</span></button>
   </section>
@@ -54,7 +53,7 @@ body.watching{overflow:hidden}
   <div class="bar">
     <button class="x" id="close" aria-label="סגירה">✕</button>
     <button data-ch="11">כאן 11</button>
-    <button data-ch="12">ערוץ 12</button>
+    <button data-ch="12">קשת 12</button>
     <button data-ch="13">רשת 13</button>
     <button data-ch="24">ערוץ 24</button>
   </div>
@@ -125,20 +124,8 @@ function goFull(){
 function landscape(){try{const o=screen.orientation;if(o&&o.lock)o.lock('landscape').catch(()=>{})}catch(e){}}
 
 // Channel 12: include ticket retrieval and actual playback in the deadline.
-const isIPad=/iPad/.test(navigator.userAgent) ||
-  (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
-if(isIPad && (navigator.standalone || window.matchMedia('(display-mode: standalone)').matches)){
-  document.documentElement.classList.add('ipad-app');
-  const blockPinch=e=>{if(e.cancelable)e.preventDefault()};
-  for(const event of ['gesturestart','gesturechange']){
-    document.addEventListener(event,blockPinch,{capture:true,passive:false});
-  }
-  document.addEventListener('touchmove',e=>{
-    if(e.touches.length>1)blockPinch(e);
-  },{capture:true,passive:false});
-}
 let cancel12;
-function start12(source,nativeFirst=false){
+function start12(source){
   stop();
   video.onerror=video.onloadedmetadata=null;
   return new Promise(resolve=>{
@@ -178,10 +165,7 @@ function start12(source,nativeFirst=false){
       if(!ticket)return failed();
       const url=(source.host||'https://mako-streaming.akamaized.net')+path+(path.includes('?')?'&':'?')+ticket;
       video.addEventListener('error',failed);
-      if(nativeFirst){
-        video.src=url;
-        playNow();
-      }else if(window.Hls&&Hls.isSupported()){
+      if(window.Hls&&Hls.isSupported()){
         const player=hls=new Hls({maxBufferLength:20,levelLoadingMaxRetry:1});
         player.on(Hls.Events.ERROR,(_,d)=>{if(d.fatal)failed()});
         player.on(Hls.Events.MANIFEST_PARSED,playNow);
@@ -206,22 +190,14 @@ async function open(n){
   watch.classList.add('on');document.body.classList.add('watching');goFull();
   say('השידור נפתח…');
   let playing=false;
-  const native12=n==='12' && isIPad && !!video.canPlayType('application/vnd.apple.mpegurl');
   for(const s of c.sources){
     if(my!==token)return;
     if(n==='12'){
       if(s.cdn==='AWS')say('מנסה שידור חלופי עם כתוביות…');
-      if(await start12(s,native12))return;
+      if(await start12(s))return;
       continue;
     }
     try{await load(s.keshet?await keshetUrl(s.keshet):s);playing=true;break}catch(e){}
-  }
-  if(native12 && my===token && window.Hls && Hls.isSupported()){
-    say('מנסה נגן חלופי…');
-    for(const s of c.sources){
-      if(my!==token)return;
-      if(await start12(s))return;
-    }
   }
   if(my!==token)return;
   if(!playing){
