@@ -67,9 +67,7 @@ const CH={
   '11':{sources:['https://r.il.cdn-redge.media/livehls/oil/kancdn-live/live/kan11/live.livx/playlist.m3u8?dvr=21600000','https://kancdn.medonecdn.net/livehls/oil/kancdn-live/live/kan11/live.livx/playlist.m3u8']},
   '12':{official:'https://www.mako.co.il/mako-vod-live-tv/VOD-6540b8dcb64fd31006.htm',sources:[
     {keshet:'/n12/hls/live/20000821/k12rh/index.m3u8'},
-    {keshet:'/stream/hls/live/2033791/k12/index.m3u8'},
-    {keshet:'/stream/hls/live/2033791/k12n12wad/index.m3u8'},
-    {keshet:'/stream/hls/live/2033791/k12dvr/index.m3u8'}]},
+    {keshet:'/k12cc/index.m3u8?b-in-range=0-1800',cdn:'AWS',host:'https://d2249b6f08tjt0.cloudfront.net'}]},
   '13':{sources:['https://d18b0e6mopany4.cloudfront.net/out/v1/2f2bc414a3db4698a8e94b89eaf2da2a/index.m3u8','https://reshet.g-mana.live/media/4607e158-e4d4-4e18-9160-3dc3ea9bc677/mainManifest.m3u8']},
   '24':{sources:[{keshet:'/direct/hls/live/2035340/ch24live/index.m3u8?as=1'}]}
 };
@@ -125,7 +123,65 @@ function goFull(){
 // Android Chrome only allows rotating while fullscreen; iPad/iPhone ignore it.
 function landscape(){try{const o=screen.orientation;if(o&&o.lock)o.lock('landscape').catch(()=>{})}catch(e){}}
 
+// Channel 12: include ticket retrieval and actual playback in the deadline.
+let cancel12;
+function start12(source){
+  stop();
+  video.onerror=video.onloadedmetadata=null;
+  return new Promise(resolve=>{
+    const controller=new AbortController();
+    const timer=setTimeout(()=>finish(false),6000);
+    let done=false;
+    function finish(ok){
+      if(done)return;
+      done=true;
+      clearTimeout(timer);
+      controller.abort();
+      cancel12=null;
+      video.removeEventListener('error',failed);
+      if(!ok)stop();
+      resolve(ok);
+    }
+    const failed=()=>finish(false);
+    cancel12=failed;
+    function playNow(){
+      if(done)return;
+      video.play().then(()=>finish(true),err=>{
+        if(done)return;
+        if(err.name==='NotAllowedError'){
+          say('השידור מוכן',true);
+          finish(true);
+        }else failed();
+      });
+    }
+    async function begin(){
+      const path=source.keshet;
+      const params=new URLSearchParams({et:'ngt',lp:path,rv:source.cdn||'AKAMAI'});
+      const response=await fetch('https://mass.mako.co.il/ClicksStatistics/entitlementsServicesV2.jsp?'+params,{signal:controller.signal});
+      if(!response.ok)return failed();
+      const data=await response.json();
+      if(done)return;
+      const ticket=data.tickets?.[0]?.ticket;
+      if(!ticket)return failed();
+      const url=(source.host||'https://mako-streaming.akamaized.net')+path+(path.includes('?')?'&':'?')+ticket;
+      video.addEventListener('error',failed);
+      if(window.Hls&&Hls.isSupported()){
+        const player=hls=new Hls({maxBufferLength:20,levelLoadingMaxRetry:1});
+        player.on(Hls.Events.ERROR,(_,d)=>{if(d.fatal)failed()});
+        player.on(Hls.Events.MANIFEST_PARSED,playNow);
+        player.loadSource(url);
+        player.attachMedia(video);
+      }else if(video.canPlayType('application/vnd.apple.mpegurl')){
+        video.src=url;
+        playNow();
+      }else failed();
+    }
+    begin().catch(failed);
+  });
+}
+
 async function open(n){
+  if(cancel12)cancel12();
   const c=CH[n];if(!c)return;
   current=n;const my=++token;
   document.querySelectorAll('.bar [data-ch]').forEach(b=>b.classList.toggle('cur',b.dataset.ch===n));
@@ -136,6 +192,11 @@ async function open(n){
   let playing=false;
   for(const s of c.sources){
     if(my!==token)return;
+    if(n==='12'){
+      if(s.cdn==='AWS')say('מנסה שידור חלופי עם כתוביות…');
+      if(await start12(s))return;
+      continue;
+    }
     try{await load(s.keshet?await keshetUrl(s.keshet):s);playing=true;break}catch(e){}
   }
   if(my!==token)return;
@@ -148,6 +209,7 @@ async function open(n){
 }
 
 function close(){
+  if(cancel12)cancel12();
   token++;current='';stop();
   watch.classList.remove('on');document.body.classList.remove('watching');
   try{screen.orientation.unlock()}catch(e){}
